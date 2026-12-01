@@ -2299,6 +2299,25 @@ const App = {
     });
   },
 
+  // Create a collection from inside a collection picker (modal or New Model form) and tick it; `el` is the input or button clicked
+  async quickCreateCollection(el) {
+    const box = el.closest('.collection-picker');
+    const input = box?.querySelector('.collection-new-name');
+    const name = (input?.value || '').trim();
+    if (!name) { input?.focus(); return; }
+    const visibility = box.querySelector('.collection-new-private')?.checked ? 'private' : 'public';
+    try {
+      const created = await API.createProject({ name, visibility });
+      const list = box.querySelector('.collection-picker-list');
+      const empty = list.querySelector('.collection-picker-empty');
+      if (empty) empty.style.display = 'none';
+      list.insertAdjacentHTML('afterbegin', UI.collectionItem({ id: created.id, name: created.name || name, visibility }, true));
+      input.value = '';
+      this.toast(`Collection "${name}" created`);
+      this.renderSidebarCollections();
+    } catch (err) { this.toast(err.message, 'error'); }
+  },
+
   // ─── Sharing ─────────────────────────────────────────────────────────
   showShareModal(modelId) {
     this.openModal('Share Model', UI.shareModal(modelId));
@@ -2957,7 +2976,8 @@ const App = {
     await this.loadCache();
     this.pendingFiles = [];
     this.pendingImport = null;
-    let formHtml = UI.modelForm(null, this.cache.categories, this.cache.tags);
+    const projects = await API.getProjects().catch(() => []);
+    let formHtml = UI.modelForm(null, this.cache.categories, this.cache.tags, projects);
     
     if (this.libraryViewMode === 'folder' && this.currentBrowsePath) {
       const folderOptionsHtml = `
@@ -3244,6 +3264,12 @@ const App = {
         this.renderModelDetail(id);
       } else {
         const model = await API.createModel(data);
+        const projectIds = form.getAll('project_ids').map(Number);
+        if (projectIds.length) {
+          try { await API.syncModelProjects(model.id, projectIds); }
+          catch (ce) { this.toast('Model created but adding it to collections failed: ' + ce.message, 'error'); }
+          this.renderSidebarCollections();
+        }
         const imp = this.pendingImport;
         this.pendingImport = null;
         if (imp) {
