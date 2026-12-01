@@ -1,0 +1,65 @@
+const { fetchText, IngestError } = require('../fetchGuard');
+
+// Metadata is public. Downloads are login-gated ("Please log in to download models."): the Bambu account access token
+// (browser cookie `token` on makerworld.com, ~3 months) goes to api.bambulab.com, the documented Bearer endpoint family.
+const PUBLIC_API = 'https://makerworld.com/api/v1/design-service';
+const DL_API = 'https://api.bambulab.com/v1/design-service';
+const token = () => (process.env.MAKERWORLD_TOKEN || '').trim();
+const authHeaders = () => ({ authorization: `Bearer ${token()}` });
+
+const tokenRequired = () => new IngestError(
+  'MakerWorld downloads need a logged-in account token. Sign in at makerworld.com, copy the value of the "token" cookie (browser dev tools, Application/Storage, Cookies) and set it on the server as MAKERWORLD_TOKEN, then try again.',
+  422, 'token_required');
+
+const safeName = s => String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+module.exports = {
+  id: 'makerworld',
+  matches: host => /(^|\.)makerworld\.(com|cn)$/.test(host),
+  requiresToken: true,
+  hasToken: () => !!token(),
+  tokenRequired,
+
+  /** /en/models/1000000-slug#profileId-123 carries the design id first. */
+  parseId(url) {
+    return new URL(url).pathname.match(/\/models\/(\d+)/)?.[1] || null;
+  },
+
+  async fetchMeta(url) {
+    if (!token()) throw tokenRequired();
+    const id = this.parseId(url);
+    if (!id) throw new IngestError('Not a MakerWorld model URL (expected /models/<id>)', 400);
+    const d = JSON.parse(await fetchText(`${PUBLIC_API}/design/${id}`));
+    // unknown ids answer 200 with an all-empty design
+    if (!d || !d.id || !d.title) throw new IngestError('MakerWorld model not found (private, deleted, or wrong id)', 422, 'not_found');
+    return {
+      title: d.title,
+      description: `${d.summary || ''}${d.license ? `<p>License: ${d.license}</p>` : ''}`,
+      url: `https://makerworld.com/models/${id}`,
+      tags: d.tags || [],
+      remoteModified: d.updateTime || '',
+      coverUrl: d.coverUrl || '',
+      // one .3mf per published print profile (instance); titles repeat, so the instance id keeps names unique
+      files: (d.instances || []).filter(i => i.status === 1 && i.extention?.modelInfo?.f3mf).map(i => ({
+        id: String(i.id), name: `${safeName(i.title) || 'profile'} [${i.id}].3mf`, size: i.extention.modelInfo.f3mf.size,
+      })),
+      _designId: id,
+    };
+  },
+
+  /** Signed, short-lived URL for one profile's .3mf: {url, headers?}. */
+  async resolveFile(meta, file) {
+    if (!/^\d+$/.test(file.id)) throw new IngestError('Bad file id', 400);
+    if (!token()) throw tokenRequired();
+    let j;
+    try { j = JSON.parse(await fetchText(`${DL_API}/instance/${file.id}/f3mf?type=download`, { headers: authHeaders() })); }
+    catch (e) {
+      if (e.httpStatus === 401 || (e.httpStatus === 403 && !e.challenge)) {
+        throw new IngestError('MakerWorld rejected the account token. Check MAKERWORLD_TOKEN (copy a fresh "token" cookie after signing in again).', 422, 'bad_token');
+      }
+      throw e;
+    }
+    if (!j.url) throw new IngestError('MakerWorld did not provide a download link for this file');
+    return { url: j.url };
+  },
+};

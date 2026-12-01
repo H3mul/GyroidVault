@@ -154,29 +154,31 @@ npm start
 
 ---
 
-## Import from a URL (Printables, Thingiverse)
+## Import from a URL (Printables, Thingiverse, MakerWorld)
 
 In **New Model**, paste a model page URL and click **Import**. The title, description, source link and tags are filled in (including an origin tag such as `source:printables`) and any downloadable files are listed. Edit anything, then **Create Model**; the files and cover image are downloaded in the background and show up on the model page.
 
 - **Printables:** full import (metadata, tags, cover, files). No account needed.
 - **Thingiverse:** requires an API token. Create an app token at [thingiverse.com/apps/create](https://www.thingiverse.com/apps/create) and set it on the server as `THINGIVERSE_TOKEN`. Without it a Thingiverse import fails immediately with a prompt to add the token (Thingiverse's pages sit behind a bot challenge, so there is no token-less mode). With a token you get title, description, tags, cover and files.
+- **MakerWorld:** requires your account token for downloads (the public API serves metadata, but the `.3mf` download answers "Please log in"). Sign in at makerworld.com, copy the value of the `token` cookie (browser dev tools → Cookies) and set it on the server as `MAKERWORLD_TOKEN`; it lasts about 3 months, after which imports fail with a "rejected the account token" prompt. You get title, description (with license), tags, cover and one `.3mf` per published print profile, named `<profile title> [<profile id>].3mf`. Downloads use your account, so respect each model's license and MakerWorld's terms.
 - **Sites that block your network:** imports identify themselves honestly (`GyroidVault-Importer/1.0`). Some sites serve a bot-protection challenge to that from certain networks; the model is still created, the cover shows as a note ("could not be downloaded") and file failures name the bot protection. `INGEST_USER_AGENT` replaces the User-Agent for your own instance; whether to present a different one to a site that is challenging automated clients is your decision and responsibility.
 - **Optional FlareSolverr:** if a site's Cloudflare challenge blocks your server, set `FLARESOLVERR_URL` (for example `http://flaresolverr:8191`) to a [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) instance you run. After a challenged response the importer asks it to load the URL once, then repeats the request itself with FlareSolverr's browser User-Agent and any cookies it holds for that host (FlareSolverr only supplies those; files are still downloaded by GyroidVault). Often its browser is not challenged at all, so there is no clearance cookie and the User-Agent alone is what makes the site accept the request; if the repeated request is still challenged, the import fails with a message saying so. It is only used for `thingiverse.com` and `printables.com` unless you widen `FLARESOLVERR_HOSTS` (comma-separated domains), and solved clearances are cached per host. This works around the site's bot protection, so enabling it is your decision and responsibility; it is off by default.
-- **Other sites:** pages that expose OpenGraph/JSON-LD metadata give title and description; sites that block automated access (e.g. Thangs, MakerWorld) cannot be imported and you fill the form in by hand.
+- **Other sites:** pages that expose OpenGraph/JSON-LD metadata give title and description; sites that block automated access (e.g. Thangs) cannot be imported and you fill the form in by hand.
 - **One click from the model page:** drag the *Send to GyroidVault* link from the New Model dialog to your bookmarks bar. It opens `#/import?url=<page>` on your instance.
 - **API:** `POST /api/ingest/preview {url}`, `POST /api/ingest {url, auto_rename?, allow_duplicate?, download_files?, file_ids?}` (creates the model and starts a download job), `GET /api/ingest/jobs/:id`, `POST /api/ingest/jobs/:id/retry`. Requires an uploader or admin account.
 - **Limits:** `INGEST_MAX_FILE_MB` (default 200) and `INGEST_MAX_TOTAL_MB` (default 500). Only normal model/slicer/archive/image file types are downloaded, executables are rejected, and private or local network addresses are refused.
 
 ### Keeping imported models up to date
 
-Models imported from Printables or Thingiverse are tracked. About once a day (**Settings → Source Update Check Interval**, `0` disables) GyroidVault checks each tracked model's source and flags it when the author changed the files. Nothing is ever downloaded automatically.
+Models imported from Printables, Thingiverse or MakerWorld are tracked. About once a day (**Settings → Source Update Check Interval**, `0` disables) GyroidVault checks each tracked model's source and flags it when the author changed the files. Nothing is ever downloaded automatically.
 
 - **What counts as an update:** a changed file list (new, removed, renamed or re-uploaded files). Title/description/tag edits alone only offer **Refresh metadata**. A same-size replacement of a file with the same id cannot be detected.
 - **Model page:** an *Update available* banner with **Update from source…**, **Dismiss**, **Check now** and a link to the source. Library cards show an *Update* badge and the toolbar has an *Updates available* filter.
 - **Update from source** shows what changed, then creates a **new version** of the model (it becomes the latest; your current version and its files stay untouched). Unchanged files are copied from your current version, only new or changed files are downloaded. Your own edits to the title and description are kept, and your category, print tips and tags carry over. If no file can be fetched, no version is created.
 - **Re-import:** the model page also has a **Re-import…** action that works even when the model is up to date (or untracked, with a supported source link). It creates a new version and downloads every file again instead of copying unchanged ones, which covers what the file list cannot show (for example a same-size file replaced upstream, or a damaged local copy). Your current version is never changed.
-- **Existing models:** use **Track updates** on any model whose source link is a Printables or Thingiverse page. Models imported before tracking existed are checked against their creation date and labelled as an estimate.
+- **Existing models:** use **Track updates** on any model whose source link is a Printables, Thingiverse or MakerWorld page. Models imported before tracking existed are checked against their creation date and labelled as an estimate.
 - **Politeness:** checks run one at a time with a pause between requests, at most 50 models per pass, back off after failures and skip a site that rate-limits. A missing source page is only reported after three consecutive misses, and nothing is deleted.
+- **MakerWorld:** needs `MAKERWORLD_TOKEN` for checks and updates, like Thingiverse.
 - **Thingiverse:** needs `THINGIVERSE_TOKEN` for checks and updates too; without it they fail with a prompt and nothing changes. Models imported before the token was required are baselined by their next check once a token is set.
 
 ## Security & Privacy

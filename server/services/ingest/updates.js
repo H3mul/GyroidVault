@@ -89,7 +89,7 @@ function ensureRow(model) {
   let row = get('SELECT * FROM model_sources WHERE model_id=?', [model.id]);
   if (row) return parseRow(row);
   const site = model.source_url && supportedSite(model.source_url);
-  if (!site) throw new IngestError('This model has no supported source (Printables or Thingiverse) to track', 400);
+  if (!site) throw new IngestError('This model has no supported source (Printables, Thingiverse or MakerWorld) to track', 400);
   const created = new Date(`${String(model.created_at).replace(' ', 'T')}Z`).toISOString();
   run(`INSERT INTO model_sources (model_id, site, source_url, remote_modified, files_fingerprint, meta_snapshot, state) VALUES (?,?,?,?,NULL,NULL,'current')`,
     [model.id, site, model.source_url, created]);
@@ -148,7 +148,7 @@ function dismiss(modelId) {
 async function trackModel(modelId) {
   const model = get('SELECT * FROM models WHERE id=?', [modelId]);
   if (!model) throw new IngestError('Model not found', 404);
-  if (!model.source_url || !supportedSite(model.source_url)) throw new IngestError('This model has no supported source (Printables or Thingiverse) to track', 400);
+  if (!model.source_url || !supportedSite(model.source_url)) throw new IngestError('This model has no supported source (Printables, Thingiverse or MakerWorld) to track', 400);
   const p = await preview(model.source_url);
   saveSnapshot(modelId, p, model.name);
   return sourceInfo(modelId);

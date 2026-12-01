@@ -11,6 +11,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gv-ingest-'));
 process.env.DATA_DIR = tmp;
 process.env.LIBRARY_PATH = path.join(tmp, 'library');
 delete process.env.THINGIVERSE_TOKEN;
+delete process.env.MAKERWORLD_TOKEN;
 
 const { STL, EXE, JPG, printable, THING_HTML, state } = require('./helpers/ingest-stubs');
 
@@ -100,6 +101,25 @@ const waitJob = async (getJob, id) => { for (let i = 0; i < 100; i++) { const j 
     delete process.env.THINGIVERSE_TOKEN;
     assert.deepStrictEqual(p.tags, ['source:thingiverse', 'boat']);
     assert.strictEqual(p.files[0].name, 'boat.stl');
+  });
+
+  await check('MakerWorld: fails fast without a token; with one lists one .3mf per live profile; bad token is bad_token; unknown id is not_found', async () => {
+    delete process.env.MAKERWORLD_TOKEN;
+    const before = state.calls.length;
+    await preview('https://makerworld.com/en/models/7-mw-lens-cap').then(() => assert.fail('expected rejection'), e => { assert.strictEqual(e.code, 'token_required'); assert.match(e.message, /MAKERWORLD_TOKEN/); });
+    assert.strictEqual(state.calls.length, before, 'no network request without a token');
+    process.env.MAKERWORLD_TOKEN = 'mw';
+    const p = await preview('https://makerworld.com/en/models/7-mw-lens-cap#profileId-11');
+    assert.deepStrictEqual(p.tags, ['source:makerworld', 'lens', 'cap']);
+    assert.deepStrictEqual(p.files.map(f => f.name), ['0.2mm 3 walls [11].3mf', '0.2mm 3 walls [12].3mf']);
+    assert.match(p.description, /License: BY-NC/);
+    const dl = await p._provider.resolveFile(p._raw, p.files[0]);
+    assert.strictEqual(dl.url, 'https://cdn.example.com/boat.stl');
+    process.env.MAKERWORLD_TOKEN = 'wrong';
+    await p._provider.resolveFile(p._raw, p.files[0]).then(() => assert.fail('expected rejection'), e => assert.strictEqual(e.code, 'bad_token'));
+    process.env.MAKERWORLD_TOKEN = 'mw';
+    await preview('https://makerworld.com/en/models/0').then(() => assert.fail('expected rejection'), e => assert.strictEqual(e.code, 'not_found'));
+    delete process.env.MAKERWORLD_TOKEN;
   });
 
   await check('Generic fallback for unknown hosts tags with the hostname', async () => {

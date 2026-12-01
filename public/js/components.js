@@ -975,7 +975,7 @@ const UI = {
       <form id="model-form" onsubmit="App.handleModelSubmit(event,${model?.id || 'null'})">
         ${!isEdit ? `
         <div class="form-group" id="import-url-group">
-          <label class="form-label">Import from URL (Printables, Thingiverse)</label>
+          <label class="form-label">Import from URL (Printables, Thingiverse, MakerWorld)</label>
           <div class="add-inline">
             <input type="url" id="import-url-input" class="form-input" placeholder="https://www.printables.com/model/..." onkeydown="if(event.key==='Enter'){event.preventDefault();App.importFromUrl();}">
             <button type="button" class="btn btn-secondary btn-sm" id="import-url-btn" onclick="App.importFromUrl()">Import</button>
@@ -1049,11 +1049,15 @@ const UI = {
 
   // ── Prompt shown when a Thingiverse import needs (or was refused for) its API token ──
   tokenPrompt(message, code) {
-    const title = code === 'bad_token' ? 'Thingiverse rejected the API token' : 'Thingiverse imports need an API token';
+    const mw = /MAKERWORLD_TOKEN/.test(message);
+    const [site, env, what, help] = mw
+      ? ['MakerWorld', 'MAKERWORLD_TOKEN', 'account token', 'Sign in at makerworld.com and copy the value of the <code>token</code> cookie']
+      : ['Thingiverse', 'THINGIVERSE_TOKEN', 'API token', '<a href="https://www.thingiverse.com/apps/create" target="_blank" rel="noopener">Create a Thingiverse app token</a>'];
+    const title = code === 'bad_token' ? `${site} rejected the ${what}` : `${site} imports need an ${what}`;
     return `<div class="glass-panel" style="padding:10px 14px;border-left:3px solid var(--accent-yellow);color:var(--text-primary)">
       <strong>${UI.esc(title)}</strong>
       <div style="font-size:.8rem;margin-top:4px">${UI.esc(message)}</div>
-      <div style="font-size:.8rem;margin-top:6px"><a href="https://www.thingiverse.com/apps/create" target="_blank" rel="noopener">Create a Thingiverse app token</a>, then set it on the server as <code>THINGIVERSE_TOKEN</code> (an administrator can do this in the deployment settings). You can still fill the form in by hand.</div>
+      <div style="font-size:.8rem;margin-top:6px">${help}, then set it on the server as <code>${env}</code> (an administrator can do this in the deployment settings). You can still fill the form in by hand.</div>
     </div>`;
   },
 
@@ -1996,7 +2000,7 @@ const UI = {
             <div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 18px;">
               <label style="font-weight: 600; font-size: 0.875rem; color: var(--text-primary); display: block; margin-bottom: 4px;">Source Update Check Interval (Hours)</label>
               <input type="number" name="source_check_interval_hours" value="${config.source_check_interval_hours !== undefined ? config.source_check_interval_hours : 24}" min="0" max="720" class="form-input" style="width: 100%; margin-top: 6px;">
-              <span style="font-size: 0.725rem; color: var(--text-muted); display: block; margin-top: 4px;">How often models imported from Printables/Thingiverse are checked for changes. Set to 0 to disable. Default is 24h. Updates are never downloaded automatically.</span>
+              <span style="font-size: 0.725rem; color: var(--text-muted); display: block; margin-top: 4px;">How often models imported from Printables/Thingiverse/MakerWorld are checked for changes. Set to 0 to disable. Default is 24h. Updates are never downloaded automatically.</span>
               <button type="button" class="btn btn-secondary btn-xs" style="margin-top: 8px;" onclick="App.checkAllSources()">Check all tracked models now</button>
             </div>
           </div>
