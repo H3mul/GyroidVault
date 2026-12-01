@@ -133,6 +133,12 @@ const waitJob = async (getJob, id) => { for (let i = 0; i < 100; i++) { const j 
     delete process.env.MAKERWORLD_TOKEN;
   });
 
+  await check('FlareSolverr default allowlist covers the MakerWorld API, file host and image CDN', () => {
+    const fsMod = require('../server/services/ingest/flaresolverr');
+    for (const h of ['makerworld.com', 'api.bambulab.com', 'model-file.bambulab.com', 'makerworld.bblmw.com']) assert.ok(fsMod.hostAllowed(h), h);
+    assert.ok(!fsMod.hostAllowed('evil.example.com'));
+  });
+
   await check('Generic fallback for unknown hosts tags with the hostname', async () => {
     global.fetch = (orig => async (u, o) => String(u) === 'https://www.example.org/m/1' ? new Response(THING_HTML) : orig(u, o))(global.fetch);
     const p = await preview('https://www.example.org/m/1');
