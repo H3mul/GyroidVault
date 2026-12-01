@@ -8,7 +8,7 @@
  */
 const logger = require('../../utils/logger');
 const setting = require('./settings');
-const DEFAULT_HOSTS = 'thingiverse.com,printables.com';
+const DEFAULT_HOSTS = 'thingiverse.com,printables.com,makerworld.com,bambulab.com,bblmw.com';
 const FALLBACK_TTL_MS = 20 * 60 * 1000;
 
 const baseUrl = () => setting('flaresolverr_url', 'FLARESOLVERR_URL').replace(/\/+$/, '');
