@@ -392,36 +392,38 @@ const UI = {
       </form>`;
   },
 
-  collectionSelectForm(projects = [], selectedIds = [], modelId = null) {
-    if (!projects || projects.length === 0) {
-      return `
-        <div style="text-align:center;padding:24px 10px;color:var(--text-muted)">
-          <div style="font-size:1.5rem;margin-bottom:8px">📁</div>
-          <p style="font-size:.9rem;margin-bottom:14px">No collections found.</p>
-          <button type="button" class="btn btn-primary btn-sm" onclick="App.closeModal();App.showCreateProject()">Create Collection</button>
-        </div>`;
-    }
-
-    const items = projects.map(p => {
-      const isChecked = selectedIds.includes(p.id) ? 'checked' : '';
-      return `
+  // One row of the collection checklist (also used when a collection is created inline)
+  collectionItem(p, checked = false) {
+    return `
         <label class="collection-checkbox-item" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:6px;cursor:pointer;user-select:none;transition:background 0.15s ease;">
-          <input type="checkbox" name="project_ids" value="${p.id}" ${isChecked} style="accent-color:var(--accent-primary);width:16px;height:16px;cursor:pointer;">
+          <input type="checkbox" name="project_ids" value="${Number(p.id)}" ${checked ? 'checked' : ''} style="accent-color:var(--accent-primary);width:16px;height:16px;cursor:pointer;">
           <span style="font-weight:500;font-size:.88rem;color:var(--text-primary);flex:1">${this.escapeHtml(p.name)}</span>
           ${p.visibility === 'private' ? '<span style="font-size:.7rem;color:var(--text-muted);background:var(--bg-tertiary);padding:2px 6px;border-radius:4px;border:1px solid var(--border)">🔒 Private</span>' : ''}
-        </label>
-      `;
-    }).join('');
+        </label>`;
+  },
 
+  // Checklist with search and an inline "new collection" row; inputs are named project_ids so the host form submits them.
+  collectionPicker(projects = [], selectedIds = []) {
+    const items = (projects || []).map(p => this.collectionItem(p, selectedIds.includes(p.id))).join('');
+    return `
+      <div class="collection-picker">
+        <input type="text" class="form-input" placeholder="Search collections..." oninput="App.filterCollectionList(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%;font-size:.85rem;padding:8px 12px;margin-bottom:10px">
+        <div class="collection-picker-list" style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;margin-bottom:10px;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg-secondary)">
+          ${items}<div class="collection-picker-empty" style="${items ? 'display:none;' : ''}padding:10px;font-size:.8rem;color:var(--text-muted);text-align:center">No collections yet. Create one below.</div>
+        </div>
+        <div class="add-inline" style="display:flex;gap:8px;align-items:center">
+          <input type="text" class="form-input collection-new-name" placeholder="New collection name..." maxlength="100" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();App.quickCreateCollection(this);}">
+          <label style="display:flex;align-items:center;gap:4px;font-size:.75rem;color:var(--text-muted);white-space:nowrap"><input type="checkbox" class="collection-new-private"> Private</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="App.quickCreateCollection(this)">Create</button>
+        </div>
+      </div>`;
+  },
+
+  collectionSelectForm(projects = [], selectedIds = [], modelId = null) {
     return `
       <form onsubmit="App.handleCollectionSelectionSubmit(event, ${modelId ? Number(modelId) : 'null'})">
-        <div style="margin-bottom:12px">
-          <input type="text" class="form-input" placeholder="Search collections..." oninput="App.filterCollectionList(this.value)" style="width:100%;font-size:.85rem;padding:8px 12px">
-        </div>
-        <div style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;margin-bottom:18px;border:1px solid var(--border);border-radius:8px;padding:6px;background:var(--bg-secondary)">
-          ${items}
-        </div>
-        <div class="form-actions" style="display:flex;justify-content:flex-end;gap:10px">
+        ${this.collectionPicker(projects, selectedIds)}
+        <div class="form-actions" style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px">
           <button type="button" class="btn btn-secondary" onclick="App.closeModal()">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Collections</button>
         </div>
@@ -958,7 +960,7 @@ const UI = {
   },
 
   // ── Create/Edit Model Form ──
-  modelForm(model = null, categories = [], tags = []) {
+  modelForm(model = null, categories = [], tags = [], projects = []) {
     const isEdit = !!model;
     const selTags = model?.tags?.map(t => t.id) || [];
     const catOptions = categories.map(c =>
@@ -1026,6 +1028,10 @@ const UI = {
           </div>
         </div>
         ${!isEdit ? `
+        <div class="form-group">
+          <label class="form-label">Collections (Optional)</label>
+          ${this.collectionPicker(projects, [])}
+        </div>
         <div class="form-group">
           <label class="form-label">Files (Optional)</label>
           <div class="upload-zone" id="create-upload-zone" onclick="document.getElementById('create-file-input').click()"
