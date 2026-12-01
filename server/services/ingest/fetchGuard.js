@@ -83,7 +83,7 @@ async function guardedFetch(url, opts = {}) {
       res = await send(clearance);
       if (res.headers.get('cf-mitigated') === 'challenge') { // the clearance did not help: do not cache it, do not loop
         await res.body?.cancel(); flare.forget(host);
-        throw new IngestError("Blocked by the site's bot protection; the clearance FlareSolverr obtained was not accepted", 422, 'blocked');
+        throw new IngestError(`Blocked by the site's bot protection; the clearance FlareSolverr obtained was not accepted (${host}, ${opts.method || 'GET'} ${new URL(current).pathname})`, 422, 'blocked');
       }
     }
     if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get('location')) {
