@@ -296,6 +296,23 @@ const waitJob = async (getJob, id) => { for (let i = 0; i < 100; i++) { const j 
     fsReset();
   });
 
+  await check('MakerWorld behind Cloudflare: a rejected clearance falls back to FlareSolverr\'s browser for metadata and the download link (token as cookie); off or wrong token fail clearly', async () => {
+    fsReset(); state.mwChallenge = true; process.env.MAKERWORLD_TOKEN = 'mw';
+    await preview('https://makerworld.com/en/models/7').then(() => assert.fail('expected rejection'), e => { assert.strictEqual(e.code, 'blocked'); assert.match(e.message, /bot protection/i); });
+    process.env.FLARESOLVERR_URL = 'http://flaresolverr.test:8191';
+    const p = await preview('https://makerworld.com/en/models/7');
+    assert.strictEqual(p.files.length, 2);
+    const dl = await p._provider.resolveFile(p._raw, p.files[0]);
+    assert.strictEqual(dl.url, 'https://cdn.example.com/boat.stl');
+    const jar = state.fsCalls.filter(c => c.cookies && c.cookies.length);
+    assert.ok(jar.length && jar.every(c => c.url.startsWith('https://makerworld.com/api/v1/') && c.cookies[0].name === 'token'), 'token only as a makerworld.com cookie');
+    process.env.MAKERWORLD_TOKEN = 'wrong';
+    await p._provider.resolveFile(p._raw, p.files[0]).then(() => assert.fail('expected rejection'), e => assert.strictEqual(e.code, 'bad_token'));
+    state.fsMode = 'down';
+    await p._provider.resolveFile(p._raw, p.files[0]).then(() => assert.fail('expected rejection'), e => { assert.strictEqual(e.code, 'blocked'); assert.match(e.message, /fallback failed too/); });
+    state.mwChallenge = false; delete process.env.MAKERWORLD_TOKEN; fsReset();
+  });
+
   await check('Thingiverse API behind a challenge with FlareSolverr (browser not challenged): the two parallel API calls cost one solve and the preview works', async () => {
     fsReset(); process.env.FLARESOLVERR_URL = 'http://flaresolverr.test:8191'; process.env.THINGIVERSE_TOKEN = 'tok';
     state.fsMode = 'no-clearance'; state.cfNeedsCookie = false; state.tvNeedsFs = true;

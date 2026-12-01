@@ -20,7 +20,7 @@ const THING_HTML = `<html><head><title>x</title><meta property="og:title" conten
 
 // Mutable server state so tests can simulate upstream edits and outages.
 // mode: null | 'rate_limit' | 'not_found' | 'offline' (applies to Printables metadata queries, not file downloads)
-const state = { cfNeedsCookie: true, tvNeedsFs: false, fsCalls: [], fsMode: 'ok', fsExpires: 3600, protectedSeen: [], dnsLookups: 0, calls: [], mode: null, coverFail: false, tvChallenge: false, lastUA: null, models: { 99: printable }, files: { 1: STL, 2: EXE } };
+const state = { cfNeedsCookie: true, tvNeedsFs: false, fsCalls: [], fsMode: 'ok', fsExpires: 3600, protectedSeen: [], dnsLookups: 0, calls: [], mode: null, coverFail: false, tvChallenge: false, mwChallenge: false, lastUA: null, models: { 99: printable }, files: { 1: STL, 2: EXE } };
 
 /** Registers a Printables model with files [{id,name,body}] and returns its fixture (mutate it to simulate edits). */
 function addModel(id, files, extra = {}) {
@@ -69,12 +69,19 @@ global.fetch = async (url, opts = {}) => {
     if (state.fsMode === 'error') return json({ status: 'error', message: 'Timeout reached' });
     if (state.fsMode === 'refused') return json({ status: 'ok', solution: { url, status: 403, cookies: [], userAgent: 'Solved-UA/1' } });
     const target = new URL(JSON.parse(opts.body).url);
+    if (/^\/api\/v1\//.test(target.pathname) && target.hostname === 'makerworld.com') { // JSON loaded in the browser: <pre> wrapped, token as cookie
+      const tok = (JSON.parse(opts.body).cookies || []).find(c => c.name === 'token');
+      const r = await global.fetch(target.href, { headers: tok ? { authorization: `Bearer ${tok.value}` } : {}, viaFlare: true });
+      const text = await r.text();
+      return json({ status: 'ok', solution: { url: target.href, status: r.status, response: `<html><body><pre style="word-wrap: break-word;">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre></body></html>`, cookies: [], userAgent: 'Solved-UA/1' } });
+    }
     // 'no-clearance': the browser was never challenged (as on the real instance), so it holds no cf_clearance
     const cookies = state.fsMode === 'no-clearance' ? []
       : [{ name: 'cf_clearance', value: 'ok', domain: '.' + target.hostname.split('.').slice(-2).join('.'), expires: Date.now() / 1000 + state.fsExpires },
         { name: 'leak', value: 'x', domain: '.unrelated-tracker.test', expires: Date.now() / 1000 + 3600 }]; // the browser may hold cookies for other domains
     return json({ status: 'ok', solution: { url: target.href, status: 200, cookies, userAgent: 'Solved-UA/1' } });
   }
+  if (state.mwChallenge && !opts.viaFlare && /^https:\/\/(makerworld\.com\/api\/|api\.bambulab\.com\/)/.test(url)) return new Response('challenge', { status: 403, headers: { 'cf-mitigated': 'challenge' } });
   // MakerWorld: public design metadata; instance download needs Bearer 'mw' and returns a signed link
   if (url === 'https://makerworld.com/api/v1/design-service/design/0') return json({ id: 0, title: '' });
   if (url === 'https://makerworld.com/api/v1/design-service/design/7') {
@@ -82,7 +89,7 @@ global.fetch = async (url, opts = {}) => {
     return json({ id: 7, title: 'MW Lens Cap', summary: 'cap', license: 'BY-NC', tags: ['Lens', 'cap'], coverUrl: 'https://cdn.example.com/c.jpg', updateTime: '2026-11-26T00:00:00Z',
       instances: [inst(11, '0.2mm / 3 walls'), inst(12, '0.2mm / 3 walls'), inst(13, 'hidden', 0), { id: 14, status: 1, title: 'no file', extention: { modelInfo: {} } }] });
   }
-  const mi = url.match(/^https:\/\/api\.bambulab\.com\/v1\/design-service\/instance\/(\d+)\/f3mf\?type=download$/);
+  const mi = url.match(/^https:\/\/(?:api\.bambulab\.com\/v1|makerworld\.com\/api\/v1)\/design-service\/instance\/(\d+)\/f3mf\?type=download$/);
   if (mi) {
     return opts.headers && opts.headers.authorization === 'Bearer mw'
       ? json({ name: 'x.3mf', url: 'https://cdn.example.com/boat.stl' }) : json({ code: 1, error: 'Please log in to download models.' }, 403);

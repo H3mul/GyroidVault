@@ -1,5 +1,6 @@
 const { fetchText, IngestError } = require('../fetchGuard');
 const setting = require('../settings');
+const flare = require('../flaresolverr');
 
 // Metadata is public. Downloads are login-gated ("Please log in to download models."): the Bambu account access token
 // (browser cookie `token` on makerworld.com, ~3 months) goes to api.bambulab.com, the documented Bearer endpoint family.
@@ -18,6 +19,22 @@ const expiredAt = () => {
 };
 const expiredError = d => new IngestError(
   `The MakerWorld account token (MAKERWORLD_TOKEN) expired on ${d.toISOString().slice(0, 10)}. Sign in at makerworld.com, copy a fresh "token" cookie and update it under Settings → System → Import credentials (MAKERWORLD_TOKEN).`, 422, 'bad_token');
+
+const challenged = e => e.code === 'blocked' && /bot protection/i.test(e.message);
+
+/**
+ * GET JSON. If Cloudflare blocks Node even with a FlareSolverr clearance (it ties clearance to the TLS fingerprint), retry in
+ * FlareSolverr's own browser: `via` = {url, cookies} is the request to make there (default: the same URL, no cookies).
+ */
+async function getJson(url, { headers, via } = {}) {
+  try { return JSON.parse(await fetchText(url, { headers })); }
+  catch (e) {
+    const target = via?.url || url;
+    if (!challenged(e) || !flare.enabled() || !flare.hostAllowed(new URL(target).hostname)) throw e;
+    try { return await flare.fetchJson(target, via?.cookies); }
+    catch (fe) { throw new IngestError(`${e.message}; the FlareSolverr browser fallback failed too: ${fe.message}`, 422, 'blocked'); }
+  }
+}
 
 const safeName = s => String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
@@ -38,7 +55,7 @@ module.exports = {
     const lapsed = expiredAt(); if (lapsed) throw expiredError(lapsed);
     const id = this.parseId(url);
     if (!id) throw new IngestError('Not a MakerWorld model URL (expected /models/<id>)', 400);
-    const d = JSON.parse(await fetchText(`${PUBLIC_API}/design/${id}`));
+    const d = await getJson(`${PUBLIC_API}/design/${id}`);
     // unknown ids answer 200 with an all-empty design
     if (!d || !d.id || !d.title) throw new IngestError('MakerWorld model not found (private, deleted, or wrong id)', 422, 'not_found');
     return {
@@ -62,7 +79,13 @@ module.exports = {
     if (!token()) throw tokenRequired();
     const lapsed = expiredAt(); if (lapsed) throw expiredError(lapsed);
     let j;
-    try { j = JSON.parse(await fetchText(`${DL_API}/instance/${file.id}/f3mf?type=download`, { headers: authHeaders() })); }
+    // Bearer against the API host; in the browser fallback the same call is made on makerworld.com with the token as its login cookie
+    try {
+      j = await getJson(`${DL_API}/instance/${file.id}/f3mf?type=download`, {
+        headers: authHeaders(), via: { url: `${PUBLIC_API}/instance/${file.id}/f3mf?type=download`, cookies: [{ name: 'token', value: token() }] },
+      });
+      if (j.code === 1 && /log in/i.test(j.error || '')) throw Object.assign(new Error('login'), { httpStatus: 403 });
+    }
     catch (e) {
       if (e.httpStatus === 401 || (e.httpStatus === 403 && !e.challenge)) {
         throw new IngestError('MakerWorld rejected the account token. Check the token under Settings → System → Import credentials (MAKERWORLD_TOKEN; copy a fresh "token" cookie after signing in again).', 422, 'bad_token');

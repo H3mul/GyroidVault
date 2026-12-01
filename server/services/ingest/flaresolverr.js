@@ -75,4 +75,31 @@ async function doSolve(url, host) {
 
 function forget(host) { cache.delete(host); }
 
-module.exports = { enabled, hostAllowed, clearanceFor, solve, forget, _cache: cache };
+const unescapeHtml = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
+
+/**
+ * Fetch a JSON endpoint with FlareSolverr's own browser (real TLS fingerprint), for sites that reject a clearance replayed by
+ * Node. Only for small JSON bodies; `cookies` ([{name, value}]) are set for the URL's host, which is how a login token is carried
+ * because request.get cannot send custom headers. Returns the parsed body whatever the HTTP status (callers read error JSON).
+ */
+async function fetchJson(url, cookies = []) {
+  const host = new URL(url).hostname;
+  if (!enabled() || !hostAllowed(host)) throw new Error('FlareSolverr is not enabled for this host');
+  const timeout = Number(process.env.FLARESOLVERR_TIMEOUT_MS) || 60000;
+  let body;
+  try {
+    const res = await fetch(`${baseUrl()}/v1`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ cmd: 'request.get', url, maxTimeout: timeout, cookies: cookies.map(c => ({ name: c.name, value: c.value, domain: host, path: '/' })) }),
+      signal: AbortSignal.timeout(timeout + 15000),
+    });
+    body = await res.json();
+  } catch (e) { throw new Error(`FlareSolverr is not reachable (${e.message})`); }
+  const sol = body && body.solution;
+  if (!body || body.status !== 'ok' || !sol) throw new Error(`FlareSolverr could not load the page${body && body.message ? `: ${body.message}` : ''}`);
+  const text = unescapeHtml(String(sol.response || ''));
+  try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); }
+  catch { throw new Error(`FlareSolverr's browser got HTTP ${sol.status} and no JSON (still challenged?)`); }
+}
+
+module.exports = { fetchJson, enabled, hostAllowed, clearanceFor, solve, forget, _cache: cache };
