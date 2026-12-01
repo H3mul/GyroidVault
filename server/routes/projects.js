@@ -7,7 +7,7 @@ const { get, all, run } = require('../database');
 const { UPLOADS_DIR } = require('../config');
 const { authenticate } = require('../middleware/auth');
 const { heavyLimiter } = require('../middleware/rateLimit');
-const { getFileUrl } = require('../utils/modelHelpers');
+const { getFileUrl, getThumbUrl } = require('../utils/modelHelpers');
 
 // ─── GET /api/projects ────────────────────────────────────────────────────────
 router.get('/', authenticate, (req, res) => {
@@ -86,7 +86,10 @@ router.get('/:id', authenticate, (req, res) => {
       }
       return {
         ...m,
-        thumbnail_url: m.thumbnail ? `/uploads/${m.thumbnail}` : null,
+        // same shape as GET /api/models: library-folder covers (imported/scanned models) are not under /uploads
+        thumbnail: getThumbUrl(m.thumbnail, m.library_path),
+        thumbnail_url: getThumbUrl(m.thumbnail, m.library_path),
+        stl_file: stl_url,
         stl_url,
         has_printed: (m.print_count || 0) > 0,
         file_types: m.file_types ? m.file_types.split(',') : []

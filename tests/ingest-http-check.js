@@ -150,6 +150,16 @@ async function waitJob(session, id) {
     assert.ok(m.thumbnail || m.thumbnail_url);
   });
 
+  await check('Collection view resolves library-folder covers (imported cover.jpg is not under /uploads)', async () => {
+    const pid = (await post('/api/projects', { name: 'Col' })).data.id;
+    await post(`/api/projects/${pid}/models`, { model_id: modelId });
+    const m = (await req(`/api/projects/${pid}`, { session: owner })).data.models[0];
+    const list = (await req(`/api/models/${modelId}`, { session: owner })).data;
+    assert.ok(m.thumbnail && m.thumbnail === list.thumbnail_url && m.thumbnail_url === list.thumbnail_url, `${m.thumbnail} vs ${list.thumbnail_url}`);
+    const r = await fetch(base + m.thumbnail, { headers: { cookie: owner.cookie } });
+    assert.strictEqual(r.status, 200, `${m.thumbnail} -> ${r.status}`);
+  });
+
   await check('Origin tag is filterable by tag id and by typed search (tag:source:printables, -tag:)', async () => {
     const tagId = (await req(`/api/models/${modelId}`, { session: owner })).data.tags.find(x => x.name === 'source:printables').id;
     const byId = await req(`/api/models?tag=${tagId}`, { session: owner });
