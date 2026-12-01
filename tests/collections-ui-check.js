@@ -92,6 +92,18 @@ function fakePicker(name, priv = false) {
     assert.strictEqual(bad.list.html, ''); assert.deepStrictEqual(JSON.parse(JSON.stringify(App.toasts.at(-1))), ['boom', 'error']); assert.strictEqual(bad.input.value, 'X');
   });
 
+  await check('Collection cards: placeholder with no covers, full image for one, rounded 2x2 grid (padded with empty tiles) for two to four, at most four, escaped', () => {
+    const card = (covers, extra = {}) => UI.projectCard({ id: 1, name: 'C', model_count: covers.length, visibility: 'public', sample_thumbnails: covers, ...extra });
+    assert.ok(!card([]).includes('<img') && card([]).includes('<svg'));
+    const one = card(['/uploads/a.jpg']); assert.ok(one.includes('src="/uploads/a.jpg"') && !one.includes('collection-cover-grid'));
+    const three = card(['/uploads/a.jpg', '/uploads/b.jpg', '/uploads/c.jpg']);
+    assert.ok(three.includes('collection-cover-grid') && three.includes('grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr') && three.includes('border-radius:8px'));
+    assert.strictEqual((three.match(/<img/g) || []).length, 3); assert.strictEqual((three.match(/overflow:hidden/g) || []).length, 4, 'fourth tile is an empty placeholder');
+    assert.strictEqual((card(['1', '2', '3', '4', '5', '6']).match(/<img/g) || []).length, 4);
+    assert.ok(!card(['/x"onerror="alert(1)']).includes('"onerror="alert(1)'), 'cover URL escaped');
+    assert.ok(card([], { thumbnail: 'own.png' }).includes('src="/uploads/own.png"'), 'an explicitly set collection thumbnail still wins');
+  });
+
   const submit = fields => App.handleModelSubmit({ preventDefault() {}, target: { __fields: { name: 'M', description: '', print_tips: '', source_url: '', category_id: '', ...fields }, querySelectorAll: () => [] } }, null);
   const stub = () => { const log = { sync: [], nav: [] }; App.toasts = []; App.pendingFiles = []; App.pendingImport = null; App.sidebarRefreshes = 0;
     API.createModel = async () => ({ id: 42 }); API.syncModelProjects = async (...a) => { log.sync.push(a); }; App.closeModal = () => {}; App.navigate = p => log.nav.push(p); return log; };

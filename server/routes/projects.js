@@ -25,19 +25,18 @@ router.get('/', authenticate, (req, res) => {
       const projectIds = projects.map(p => p.id);
       const placeholders = projectIds.map(() => '?').join(',');
       const sampleModels = all(`
-        SELECT pm.project_id, m.thumbnail, m.name
+        SELECT pm.project_id, m.thumbnail, m.library_path
         FROM project_models pm
         JOIN models m ON pm.model_id = m.id
-        WHERE pm.project_id IN (${placeholders})
-        ORDER BY pm.rowid DESC
+        WHERE pm.project_id IN (${placeholders}) AND m.thumbnail IS NOT NULL AND m.thumbnail != ''
+        ORDER BY pm.rowid ASC
       `, projectIds);
 
+      // URLs (not raw filenames) of the first four covers, resolved like the library list so library-folder covers work too
       const samplesByProject = {};
       sampleModels.forEach(sm => {
-        if (!samplesByProject[sm.project_id]) samplesByProject[sm.project_id] = [];
-        if (samplesByProject[sm.project_id].length < 4 && sm.thumbnail) {
-          samplesByProject[sm.project_id].push(sm.thumbnail);
-        }
+        const list = samplesByProject[sm.project_id] || (samplesByProject[sm.project_id] = []);
+        if (list.length < 4) list.push(getThumbUrl(sm.thumbnail, sm.library_path));
       });
 
       projects.forEach(p => {

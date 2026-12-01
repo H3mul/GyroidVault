@@ -2536,11 +2536,23 @@ const UI = {
       </div>`;
   },
 
+  // Cover for a collection card: the first covers of its models (1 = full image, 2-4 = rounded 2x2 grid)
+  collectionCover(p) {
+    const empty = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);opacity:.35"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>';
+    if (p.thumbnail) return `<img src="/uploads/${this.escapeHtml(p.thumbnail)}" alt="">`;
+    const covers = (p.sample_thumbnails || []).slice(0, 4);
+    if (covers.length === 0) return empty;
+    const img = u => `<img src="${this.escapeHtml(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" style="width:100%;height:100%;object-fit:cover;border-radius:8px">`;
+    if (covers.length === 1) return img(covers[0]).replace('border-radius:8px', 'border-radius:0');
+    const tiles = [0, 1, 2, 3].map(i => `<div style="min-width:0;min-height:0;border-radius:8px;overflow:hidden;background:rgba(255,255,255,0.05)">${covers[i] ? img(covers[i]) : ''}</div>`).join('');
+    return `<div class="collection-cover-grid" style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4px;padding:6px;width:100%;height:100%;box-sizing:border-box">${tiles}</div>`;
+  },
+
   projectCard(p) {
     return `
       <div class="model-card" onclick="App.navigate('/projects/${p.id}')">
         <div class="model-card-thumb">
-          ${p.thumbnail ? `<img src="/uploads/${p.thumbnail}">` : '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);opacity:.35"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>'}
+          ${this.collectionCover(p)}
         </div>
         <div class="model-card-body">
           <div class="model-card-title">${p.visibility === 'private' ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;color:var(--accent-purple)"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>' : ''}${p.name}</div>

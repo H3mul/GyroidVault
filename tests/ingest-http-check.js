@@ -158,6 +158,8 @@ async function waitJob(session, id) {
     assert.ok(m.thumbnail && m.thumbnail === list.thumbnail_url && m.thumbnail_url === list.thumbnail_url, `${m.thumbnail} vs ${list.thumbnail_url}`);
     const r = await fetch(base + m.thumbnail, { headers: { cookie: owner.cookie } });
     assert.strictEqual(r.status, 200, `${m.thumbnail} -> ${r.status}`);
+    const card = (await req('/api/projects', { session: owner })).data.find(x => x.id === pid);
+    assert.deepStrictEqual(card.sample_thumbnails, [list.thumbnail_url], 'collections list returns resolved cover URLs, not raw filenames');
   });
 
   await check('Origin tag is filterable by tag id and by typed search (tag:source:printables, -tag:)', async () => {
