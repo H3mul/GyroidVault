@@ -1051,9 +1051,9 @@ const UI = {
   tokenPrompt(message, code) {
     const mw = /MAKERWORLD_TOKEN/.test(message);
     const [site, env, what, help] = mw
-      ? ['MakerWorld', 'MAKERWORLD_TOKEN', 'account token', 'Sign in at makerworld.com and copy the value of the <code>token</code> cookie']
+      ? ['MakerWorld', 'MAKERWORLD_TOKEN', 'account token', '<a href="https://makerworld.com" target="_blank" rel="noopener">Sign in at makerworld.com</a> and copy the value of the <code>token</code> cookie (browser dev tools → Application/Storage → Cookies)']
       : ['Thingiverse', 'THINGIVERSE_TOKEN', 'API token', '<a href="https://www.thingiverse.com/apps/create" target="_blank" rel="noopener">Create a Thingiverse app token</a>'];
-    const title = code === 'bad_token' ? `${site} rejected the ${what}` : `${site} imports need an ${what}`;
+    const title = code === 'bad_token' ? (/expired/.test(message) ? `${site} ${what} expired` : `${site} rejected the ${what}`) : `${site} imports need an ${what}`;
     return `<div class="glass-panel" style="padding:10px 14px;border-left:3px solid var(--accent-yellow);color:var(--text-primary)">
       <strong>${UI.esc(title)}</strong>
       <div style="font-size:.8rem;margin-top:4px">${UI.esc(message)}</div>

@@ -131,6 +131,9 @@ const PREVIEW = { title: 'Bracket', description: 'Desc', url: 'https://www.print
     assert.ok(!html.includes('<b>x</b>'), 'server message escaped');
     assert.strictEqual(App.pendingImport, null); assert.strictEqual(form.elements.source_url.value, 'https://www.thingiverse.com/thing:5');
     assert.strictEqual(els['import-url-btn'].disabled, false);
+    API.ingestPreview = async () => { throw err('bad_token', 'The MakerWorld account token (MAKERWORLD_TOKEN) expired on 2026-01-01.'); };
+    await App.importFromUrl();
+    { const h = els['import-url-status'].innerHTML; assert.ok(h.includes('MakerWorld account token expired') && h.includes('https://makerworld.com') && h.includes('MAKERWORLD_TOKEN') && h.includes('token</code> cookie')); }
     API.ingestPreview = async () => { throw err('bad_token', 'Thingiverse rejected the API token.'); };
     await App.importFromUrl();
     assert.ok(els['import-url-status'].innerHTML.includes('Thingiverse rejected the API token'));

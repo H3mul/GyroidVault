@@ -11,6 +11,13 @@ const tokenRequired = () => new IngestError(
   'MakerWorld downloads need a logged-in account token. Sign in at makerworld.com, copy the value of the "token" cookie (browser dev tools, Application/Storage, Cookies) and set it on the server as MAKERWORLD_TOKEN, then try again.',
   422, 'token_required');
 
+/** The token is a JWT: its exp claim says when it lapsed (unverified decode, only to give a clearer message earlier). Non-JWT values are left to the server. */
+const expiredAt = () => {
+  try { const exp = JSON.parse(Buffer.from(token().split('.')[1], 'base64url').toString()).exp; return exp && exp * 1000 < Date.now() ? new Date(exp * 1000) : null; } catch { return null; }
+};
+const expiredError = d => new IngestError(
+  `The MakerWorld account token (MAKERWORLD_TOKEN) expired on ${d.toISOString().slice(0, 10)}. Sign in at makerworld.com, copy a fresh "token" cookie and update MAKERWORLD_TOKEN.`, 422, 'bad_token');
+
 const safeName = s => String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
 module.exports = {
@@ -27,6 +34,7 @@ module.exports = {
 
   async fetchMeta(url) {
     if (!token()) throw tokenRequired();
+    const lapsed = expiredAt(); if (lapsed) throw expiredError(lapsed);
     const id = this.parseId(url);
     if (!id) throw new IngestError('Not a MakerWorld model URL (expected /models/<id>)', 400);
     const d = JSON.parse(await fetchText(`${PUBLIC_API}/design/${id}`));
@@ -51,6 +59,7 @@ module.exports = {
   async resolveFile(meta, file) {
     if (!/^\d+$/.test(file.id)) throw new IngestError('Bad file id', 400);
     if (!token()) throw tokenRequired();
+    const lapsed = expiredAt(); if (lapsed) throw expiredError(lapsed);
     let j;
     try { j = JSON.parse(await fetchText(`${DL_API}/instance/${file.id}/f3mf?type=download`, { headers: authHeaders() })); }
     catch (e) {

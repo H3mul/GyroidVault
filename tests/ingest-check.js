@@ -122,6 +122,17 @@ const waitJob = async (getJob, id) => { for (let i = 0; i < 100; i++) { const j 
     delete process.env.MAKERWORLD_TOKEN;
   });
 
+  await check('MakerWorld: an expired JWT token is reported as bad_token (expired, with renewal hint) before any request; a live or non-JWT one is not', async () => {
+    const jwt = exp => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
+    process.env.MAKERWORLD_TOKEN = jwt(Math.floor(Date.now() / 1000) - 86400);
+    const before = state.calls.length;
+    await preview('https://makerworld.com/en/models/7').then(() => assert.fail('expected rejection'), e => { assert.strictEqual(e.code, 'bad_token'); assert.match(e.message, /expired on \d{4}-\d\d-\d\d.*makerworld\.com.*"token" cookie/); });
+    assert.strictEqual(state.calls.length, before);
+    process.env.MAKERWORLD_TOKEN = jwt(Math.floor(Date.now() / 1000) + 86400);
+    await preview('https://makerworld.com/en/models/7');
+    delete process.env.MAKERWORLD_TOKEN;
+  });
+
   await check('Generic fallback for unknown hosts tags with the hostname', async () => {
     global.fetch = (orig => async (u, o) => String(u) === 'https://www.example.org/m/1' ? new Response(THING_HTML) : orig(u, o))(global.fetch);
     const p = await preview('https://www.example.org/m/1');
