@@ -1,12 +1,13 @@
 const { fetchText, IngestError } = require('../fetchGuard');
+const setting = require('../settings');
 
 const API = 'https://api.thingiverse.com';
 const TOKEN_URL = 'https://www.thingiverse.com/apps/create';
-const token = () => (process.env.THINGIVERSE_TOKEN || '').trim();
+const token = () => setting('thingiverse_token', 'THINGIVERSE_TOKEN');
 const authHeaders = () => ({ authorization: `Bearer ${token()}` });
 
 const tokenRequired = () => new IngestError(
-  `Thingiverse imports need an API token. Create an app token at ${TOKEN_URL} and set it on the server as THINGIVERSE_TOKEN, then try again.`,
+  `Thingiverse imports need an API token. Create an app token at ${TOKEN_URL} and add it under Settings → System → Import credentials (or set THINGIVERSE_TOKEN on the server), then try again.`,
   422, 'token_required');
 
 module.exports = {

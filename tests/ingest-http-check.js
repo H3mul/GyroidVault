@@ -62,6 +62,27 @@ async function waitJob(session, id) {
   const url = 'https://www.printables.com/model/99-test-bracket';
   const post = (p, body, session = owner) => req(p, { method: 'POST', body, session });
 
+  await check('Import credentials are write-only settings: set, masked on read, kept on blank, used by imports, removable; non-admins cannot read or write', async () => {
+    const mw = 'https://makerworld.com/en/models/7';
+    assert.strictEqual((await post('/api/ingest/preview', { url: mw })).data.code, 'token_required');
+    const save = body => req('/api/settings/system', { method: 'POST', session: admin, body });
+    assert.strictEqual((await save({ makerworld_token: ' mw ', thingiverse_token: 'tok', flaresolverr_url: 'http://flaresolverr.test:8191' })).status, 200);
+    const read = (await req('/api/settings/system', { session: admin })).data;
+    assert.strictEqual(read.makerworld_token, '••••••••'); assert.strictEqual(read.makerworld_token_set, true);
+    assert.strictEqual(read.thingiverse_token_set, true); assert.strictEqual(read.flaresolverr_url, 'http://flaresolverr.test:8191');
+    assert.ok(!JSON.stringify(read).includes('"mw"') && !JSON.stringify(read).includes('"tok"'), 'secrets never returned');
+    assert.strictEqual((await post('/api/ingest/preview', { url: mw })).status, 200, 'stored token (trimmed) is used without a restart');
+    await save({ makerworld_token: '', thingiverse_token: '••••••••' });
+    assert.strictEqual((await post('/api/ingest/preview', { url: mw })).status, 200, 'blank/mask keeps the stored token');
+    assert.strictEqual((await req('/api/settings/system', { session: owner })).status, 403);
+    assert.strictEqual((await req('/api/settings/system', { method: 'POST', session: owner, body: { makerworld_token: 'x' } })).status, 403);
+    await save({ clear_makerworld_token: 'on' });
+    const after = (await req('/api/settings/system', { session: admin })).data;
+    assert.strictEqual(after.makerworld_token_set, false); assert.strictEqual(after.clear_makerworld_token, undefined); assert.strictEqual(after.thingiverse_token_set, true);
+    assert.strictEqual((await post('/api/ingest/preview', { url: mw })).data.code, 'token_required');
+    await save({ clear_thingiverse_token: 'on' });
+  });
+
   await check('All ingest endpoints require login', async () => {
     for (const [m, p] of [['POST', '/api/ingest/preview'], ['POST', '/api/ingest'], ['POST', '/api/ingest/download'], ['GET', '/api/ingest/jobs/1'], ['GET', '/api/ingest/models/1/job'], ['POST', '/api/ingest/jobs/1/retry']]) {
       const r = await req(p, { method: m, body: m === 'POST' ? { url } : undefined });

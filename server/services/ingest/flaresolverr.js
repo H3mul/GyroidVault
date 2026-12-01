@@ -7,10 +7,11 @@
  * can never make the operator's browser visit arbitrary sites, and clearances are cached per host.
  */
 const logger = require('../../utils/logger');
+const setting = require('./settings');
 const DEFAULT_HOSTS = 'thingiverse.com,printables.com';
 const FALLBACK_TTL_MS = 20 * 60 * 1000;
 
-const baseUrl = () => (process.env.FLARESOLVERR_URL || '').trim().replace(/\/+$/, '');
+const baseUrl = () => setting('flaresolverr_url', 'FLARESOLVERR_URL').replace(/\/+$/, '');
 const enabled = () => !!baseUrl();
 const allowedHosts = () => (process.env.FLARESOLVERR_HOSTS || DEFAULT_HOSTS).split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
 const hostAllowed = host => allowedHosts().some(h => host === h || host.endsWith(`.${h}`));

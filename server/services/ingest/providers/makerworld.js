@@ -1,14 +1,15 @@
 const { fetchText, IngestError } = require('../fetchGuard');
+const setting = require('../settings');
 
 // Metadata is public. Downloads are login-gated ("Please log in to download models."): the Bambu account access token
 // (browser cookie `token` on makerworld.com, ~3 months) goes to api.bambulab.com, the documented Bearer endpoint family.
 const PUBLIC_API = 'https://makerworld.com/api/v1/design-service';
 const DL_API = 'https://api.bambulab.com/v1/design-service';
-const token = () => (process.env.MAKERWORLD_TOKEN || '').trim();
+const token = () => setting('makerworld_token', 'MAKERWORLD_TOKEN');
 const authHeaders = () => ({ authorization: `Bearer ${token()}` });
 
 const tokenRequired = () => new IngestError(
-  'MakerWorld downloads need a logged-in account token. Sign in at makerworld.com, copy the value of the "token" cookie (browser dev tools, Application/Storage, Cookies) and set it on the server as MAKERWORLD_TOKEN, then try again.',
+  'MakerWorld downloads need a logged-in account token. Sign in at makerworld.com, copy the value of the "token" cookie (browser dev tools, Application/Storage, Cookies) and add it under Settings → System → Import credentials (or set MAKERWORLD_TOKEN on the server), then try again.',
   422, 'token_required');
 
 /** The token is a JWT: its exp claim says when it lapsed (unverified decode, only to give a clearer message earlier). Non-JWT values are left to the server. */
@@ -16,7 +17,7 @@ const expiredAt = () => {
   try { const exp = JSON.parse(Buffer.from(token().split('.')[1], 'base64url').toString()).exp; return exp && exp * 1000 < Date.now() ? new Date(exp * 1000) : null; } catch { return null; }
 };
 const expiredError = d => new IngestError(
-  `The MakerWorld account token (MAKERWORLD_TOKEN) expired on ${d.toISOString().slice(0, 10)}. Sign in at makerworld.com, copy a fresh "token" cookie and update MAKERWORLD_TOKEN.`, 422, 'bad_token');
+  `The MakerWorld account token (MAKERWORLD_TOKEN) expired on ${d.toISOString().slice(0, 10)}. Sign in at makerworld.com, copy a fresh "token" cookie and update it under Settings → System → Import credentials (MAKERWORLD_TOKEN).`, 422, 'bad_token');
 
 const safeName = s => String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
 
@@ -64,7 +65,7 @@ module.exports = {
     try { j = JSON.parse(await fetchText(`${DL_API}/instance/${file.id}/f3mf?type=download`, { headers: authHeaders() })); }
     catch (e) {
       if (e.httpStatus === 401 || (e.httpStatus === 403 && !e.challenge)) {
-        throw new IngestError('MakerWorld rejected the account token. Check MAKERWORLD_TOKEN (copy a fresh "token" cookie after signing in again).', 422, 'bad_token');
+        throw new IngestError('MakerWorld rejected the account token. Check the token under Settings → System → Import credentials (MAKERWORLD_TOKEN; copy a fresh "token" cookie after signing in again).', 422, 'bad_token');
       }
       throw e;
     }

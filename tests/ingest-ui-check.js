@@ -268,6 +268,9 @@ const PREVIEW = { title: 'Bracket', description: 'Desc', url: 'https://www.print
   });
   await check('Settings form has the check interval (default 24) and a check-all button', () => {
     const f = UI.systemSettingsForm({});
+    { const h = UI.systemSettingsForm({ makerworld_token_set: true, thingiverse_token: '••••••••', flaresolverr_url: 'http://f:8191' });
+      assert.ok(h.includes('name="makerworld_token"') && h.includes('name="thingiverse_token"') && h.includes('name="clear_makerworld_token"') && !h.includes('name="clear_thingiverse_token"'));
+      assert.ok(h.includes('value="http://f:8191"') && !/name="(makerworld|thingiverse)_token"[^>]*value=/.test(h), 'token inputs never carry a value'); }
     assert.ok(f.includes('name="source_check_interval_hours" value="24"') && f.includes('App.checkAllSources()'));
     assert.ok(UI.systemSettingsForm({ source_check_interval_hours: '0' }).includes('name="source_check_interval_hours" value="0"'));
   });

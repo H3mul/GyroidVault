@@ -1057,7 +1057,7 @@ const UI = {
     return `<div class="glass-panel" style="padding:10px 14px;border-left:3px solid var(--accent-yellow);color:var(--text-primary)">
       <strong>${UI.esc(title)}</strong>
       <div style="font-size:.8rem;margin-top:4px">${UI.esc(message)}</div>
-      <div style="font-size:.8rem;margin-top:6px">${help}, then set it on the server as <code>${env}</code> (an administrator can do this in the deployment settings). You can still fill the form in by hand.</div>
+      <div style="font-size:.8rem;margin-top:6px">${help}, then add it under <strong>Settings → System → Import credentials</strong> (administrators only), or set <code>${env}</code> on the server. You can still fill the form in by hand.</div>
     </div>`;
   },
 
@@ -2002,6 +2002,18 @@ const UI = {
               <input type="number" name="source_check_interval_hours" value="${config.source_check_interval_hours !== undefined ? config.source_check_interval_hours : 24}" min="0" max="720" class="form-input" style="width: 100%; margin-top: 6px;">
               <span style="font-size: 0.725rem; color: var(--text-muted); display: block; margin-top: 4px;">How often models imported from Printables/Thingiverse/MakerWorld are checked for changes. Set to 0 to disable. Default is 24h. Updates are never downloaded automatically.</span>
               <button type="button" class="btn btn-secondary btn-xs" style="margin-top: 8px;" onclick="App.checkAllSources()">Check all tracked models now</button>
+            </div>
+
+            <div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 18px;">
+              <label style="font-weight: 600; font-size: 0.875rem; color: var(--text-primary); display: block; margin-bottom: 4px;">Import credentials</label>
+              <span style="font-size: 0.725rem; color: var(--text-muted); display: block; margin-bottom: 8px;">Used by URL import and source update checks. Tokens are write-only: they are never shown again. Leave a field empty to keep the saved value. These override the matching environment variables.</span>
+              ${[['thingiverse_token', 'Thingiverse API token', 'THINGIVERSE_TOKEN'], ['makerworld_token', 'MakerWorld account token', 'MAKERWORLD_TOKEN']].map(([k, label, env]) => `
+              <label style="font-weight: 500; font-size: 0.8rem; color: var(--text-primary); display: block; margin-top: 8px;">${label} <code>${env}</code></label>
+              <input type="password" name="${k}" autocomplete="off" placeholder="${config[k + '_set'] ? '•••••••• (Token configured)' : 'Not set'}" class="form-input" style="width: 100%; margin-top: 4px;">
+              ${config[k + '_set'] ? `<label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 4px;"><input type="checkbox" name="clear_${k}"> Remove saved token</label>` : ''}`).join('')}
+              <label style="font-weight: 500; font-size: 0.8rem; color: var(--text-primary); display: block; margin-top: 12px;">FlareSolverr URL <code>FLARESOLVERR_URL</code></label>
+              <input type="url" name="flaresolverr_url" value="${UI.esc(config.flaresolverr_url || '')}" placeholder="http://flaresolverr:8191" class="form-input" style="width: 100%; margin-top: 4px;">
+              <span style="font-size: 0.725rem; color: var(--text-muted); display: block; margin-top: 4px;">Optional: passes Cloudflare challenges for allowlisted sites. Empty uses the environment variable, if any.</span>
             </div>
           </div>
 
