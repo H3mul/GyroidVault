@@ -1,10 +1,11 @@
 const printables = require('./providers/printables');
 const thingiverse = require('./providers/thingiverse');
+const makerworld = require('./providers/makerworld');
 const generic = require('./providers/generic');
 const { normalize } = require('./sanitize');
 const { IngestError, assertPublicUrl } = require('./fetchGuard');
 
-const PROVIDERS = [printables, thingiverse];
+const PROVIDERS = [printables, thingiverse, makerworld];
 
 /** Host label used in the origin tag, e.g. "printables" or "example.com". */
 function siteOf(provider, url) {

@@ -75,6 +75,18 @@ global.fetch = async (url, opts = {}) => {
         { name: 'leak', value: 'x', domain: '.unrelated-tracker.test', expires: Date.now() / 1000 + 3600 }]; // the browser may hold cookies for other domains
     return json({ status: 'ok', solution: { url: target.href, status: 200, cookies, userAgent: 'Solved-UA/1' } });
   }
+  // MakerWorld: public design metadata; instance download needs Bearer 'mw' and returns a signed link
+  if (url === 'https://makerworld.com/api/v1/design-service/design/0') return json({ id: 0, title: '' });
+  if (url === 'https://makerworld.com/api/v1/design-service/design/7') {
+    const inst = (id, title, status = 1) => ({ id, status, title, extention: { modelInfo: { f3mf: { name: '', url: '', size: STL.length } } } });
+    return json({ id: 7, title: 'MW Lens Cap', summary: 'cap', license: 'BY-NC', tags: ['Lens', 'cap'], coverUrl: 'https://cdn.example.com/c.jpg', updateTime: '2026-11-26T00:00:00Z',
+      instances: [inst(11, '0.2mm / 3 walls'), inst(12, '0.2mm / 3 walls'), inst(13, 'hidden', 0), { id: 14, status: 1, title: 'no file', extention: { modelInfo: {} } }] });
+  }
+  const mi = url.match(/^https:\/\/api\.bambulab\.com\/v1\/design-service\/instance\/(\d+)\/f3mf\?type=download$/);
+  if (mi) {
+    return opts.headers && opts.headers.authorization === 'Bearer mw'
+      ? json({ name: 'x.3mf', url: 'https://cdn.example.com/boat.stl' }) : json({ code: 1, error: 'Please log in to download models.' }, 403);
+  }
   const cf = new URL(url).hostname;
   if (cf === 'cdn.thingiverse.com' || cf === 'evil.example.com' || cf === 'cdn2.example.com') {
     const h = opts.headers || {};
