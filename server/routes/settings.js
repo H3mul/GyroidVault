@@ -152,6 +152,9 @@ router.post('/system/restore', authenticate, restoreUpload.single('backup'), asy
   }
 });
 
+// Secrets are write-only: GET returns a mask plus <key>_set, POST keeps the stored value on blank/mask and removes it on clear_<key>.
+const INGEST_SECRETS = ['thingiverse_token', 'makerworld_token'];
+
 // ─── SYSTEM SETTINGS ────────────────────────────────────────────────────────
 router.get('/settings/system', authenticate, (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Forbidden' });
@@ -161,10 +164,13 @@ router.get('/settings/system', authenticate, (req, res) => {
     if (s.key === 'oidc_client_secret') {
       config[s.key] = s.value ? '••••••••' : '';
       config.oidc_has_secret = Boolean(s.value);
+    } else if (INGEST_SECRETS.includes(s.key)) {
+      config[s.key] = s.value ? '••••••••' : '';
     } else {
       config[s.key] = s.value;
     }
   });
+  for (const k of INGEST_SECRETS) config[`${k}_set`] = Boolean(config[k]);
   if (config.auto_sync_interval === undefined) {
     config.auto_sync_interval = process.env.SYNC_INTERVAL_HOURS !== undefined ? String(process.env.SYNC_INTERVAL_HOURS) : '1';
   }
@@ -180,7 +186,12 @@ router.post('/settings/system', authenticate, (req, res) => {
       if (key === 'oidc_client_secret' && (value === '••••••••' || value === '')) {
         continue;
       }
-      run('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)', [key, String(value)]);
+      if (key.startsWith('clear_') && INGEST_SECRETS.includes(key.slice(6))) {
+        if (String(value) === 'true' || value === 'on') run('DELETE FROM system_settings WHERE key=?', [key.slice(6)]);
+        continue;
+      }
+      if (INGEST_SECRETS.includes(key) && (value === '••••••••' || String(value).trim() === '')) continue;
+      run('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)', [key, INGEST_SECRETS.includes(key) ? String(value).trim() : String(value)]);
     }
     
     // Refresh background scanner if interval changed
